@@ -45,9 +45,19 @@ public class PlaylistService
 
     public async Task<List<TvChannel>> LoadChannelsAsync(AppSettings settings)
     {
-        using var client = CreateHttpClient(settings);
-        var url = string.IsNullOrWhiteSpace(settings.CustomM3uUrl) ? DefaultM3uUrl : settings.CustomM3uUrl.Trim();
-        var m3uText = await client.GetStringAsync(url);
+        var customSource = settings.CustomM3uUrl.Trim().Trim('"');
+        string m3uText;
+
+        if (!string.IsNullOrWhiteSpace(customSource) && File.Exists(customSource))
+        {
+            m3uText = await File.ReadAllTextAsync(customSource, Encoding.UTF8);
+        }
+        else
+        {
+            using var client = CreateHttpClient(settings);
+            var url = string.IsNullOrWhiteSpace(customSource) ? DefaultM3uUrl : customSource;
+            m3uText = await client.GetStringAsync(url);
+        }
 
         var parsed = ParseM3u(m3uText);
         var filtered = ChannelSorter.FilterByRegion(parsed, settings.SelectedRegionId);
@@ -64,13 +74,31 @@ public class PlaylistService
     {
         try
         {
-            using var client = CreateHttpClient(settings);
-            var url = string.IsNullOrWhiteSpace(settings.CustomEpgUrl) ? DefaultXmltvUrl : settings.CustomEpgUrl.Trim();
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
-            if (!response.IsSuccessStatusCode) return;
+            var customEpg = settings.CustomEpgUrl.Trim().Trim('"');
+            Stream rawStream;
+            HttpClient? client = null;
+            HttpResponseMessage? response = null;
 
-            await using var rawStream = await response.Content.ReadAsStreamAsync();
-            Stream xmlStream = url.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)
+            if (!string.IsNullOrWhiteSpace(customEpg) && File.Exists(customEpg))
+            {
+                rawStream = File.OpenRead(customEpg);
+            }
+            else
+            {
+                client = CreateHttpClient(settings);
+                var url = string.IsNullOrWhiteSpace(customEpg) ? DefaultXmltvUrl : customEpg;
+                response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+                if (!response.IsSuccessStatusCode)
+                {
+                    response.Dispose();
+                    client.Dispose();
+                    return;
+                }
+                rawStream = await response.Content.ReadAsStreamAsync();
+            }
+
+            var sourceName = string.IsNullOrWhiteSpace(customEpg) ? DefaultXmltvUrl : customEpg;
+            Stream xmlStream = sourceName.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)
                 ? new GZipStream(rawStream, CompressionMode.Decompress)
                 : rawStream;
 
@@ -95,6 +123,9 @@ public class PlaylistService
                         ch.Epg = listByCanon.OrderBy(p => p.Start).ToList();
                 }
             }
+
+            response?.Dispose();
+            client?.Dispose();
         }
         catch { }
     }
