@@ -23,6 +23,15 @@ jobs:
             $c = Get-Content $_.FullName -Raw
             $c = $c -replace 'xmlns="[^"]*"', "xmlns=`"$nsPres`""
             $c = $c -replace 'xmlns:x="[^"]*"', "xmlns:x=`"$nsXaml`""
+            if ($_.Name -eq "SettingsView.xaml" -and $c -notmatch 'x:Class=') {
+              $c = $c -replace '<UserControl\b', '<UserControl x:Class="FederalTV.SettingsView"'
+            }
+            if ($_.Name -eq "MainWindow.xaml" -and $c -notmatch 'x:Class=') {
+              $c = $c -replace '<Window\b', '<Window x:Class="FederalTV.MainWindow"'
+            }
+            if ($_.Name -eq "App.xaml" -and $c -notmatch 'x:Class=') {
+              $c = $c -replace '<Application\b', '<Application x:Class="FederalTV.App"'
+            }
             Set-Content $_.FullName $c -Encoding UTF8
           }
 
