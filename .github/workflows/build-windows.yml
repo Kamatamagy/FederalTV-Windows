@@ -19,15 +19,12 @@ jobs:
           $nsPres = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"))
           $nsXaml = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="))
 
-          $app = Get-Content "App.xaml" -Raw
-          $app = $app -replace '(?s)<Application[^>]*>', "<Application x:Class=`"FederalTV.App`" xmlns=`"$nsPres`" xmlns:x=`"$nsXaml`" StartupUri=`"MainWindow.xaml`">"
-          Set-Content "App.xaml" $app -Encoding UTF8
-
-          $win = Get-Content "MainWindow.xaml" -Raw
-          $winHeader = "<Window x:Class=`"FederalTV.MainWindow`" xmlns=`"$nsPres`" xmlns:x=`"$nsXaml`" xmlns:vlc=`"clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF`" Title=`"Федеральное ТВ`" Height=`"640`" Width=`"1100`" Background=`"Black`" WindowStartupLocation=`"CenterScreen`" KeyDown=`"Window_KeyDown`" PreviewMouseWheel=`"Window_PreviewMouseWheel`">"
-          $win = $win -replace '(?s)<Window[^>]*>', $winHeader
-          $win = $win -replace '(?<=\s)Name="', 'x:Name="'
-          Set-Content "MainWindow.xaml" $win -Encoding UTF8
+          Get-ChildItem -Filter *.xaml | ForEach-Object {
+            $c = Get-Content $_.FullName -Raw
+            $c = $c -replace 'xmlns="[^"]*"', "xmlns=`"$nsPres`""
+            $c = $c -replace 'xmlns:x="[^"]*"', "xmlns:x=`"$nsXaml`""
+            Set-Content $_.FullName $c -Encoding UTF8
+          }
 
       - name: Установка .NET 8 SDK
         uses: actions/setup-dotnet@v4
