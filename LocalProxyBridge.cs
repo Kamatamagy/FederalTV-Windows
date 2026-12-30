@@ -17,6 +17,8 @@ public sealed class LocalProxyBridge : IDisposable
     private string? _authHeaderValue;
 
     public int LocalPort { get; private set; }
+    public string LastStatus { get; private set; } = "Ожидание запросов...";
+    public event Action<string>? OnStatusChanged;
 
     public void Start(string remoteHost, int remotePort, string? user, string? password)
     {
@@ -38,6 +40,7 @@ public sealed class LocalProxyBridge : IDisposable
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start();
         LocalPort = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        UpdateStatus("Мост запущен");
 
         _ = AcceptLoopAsync(_cts.Token);
     }
@@ -48,6 +51,13 @@ public sealed class LocalProxyBridge : IDisposable
         try { _listener?.Stop(); } catch { }
         _listener = null;
         LocalPort = 0;
+    }
+
+    private void UpdateStatus(string status)
+    {
+        if (LastStatus == status) return;
+        LastStatus = status;
+        OnStatusChanged?.Invoke(status);
     }
 
     private async Task AcceptLoopAsync(CancellationToken ct)
@@ -71,35 +81,75 @@ public sealed class LocalProxyBridge : IDisposable
         {
             try
             {
-                using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                connectCts.CancelAfter(TimeSpan.FromSeconds(5));
-                await remoteClient.ConnectAsync(_remoteHost, _remotePort, connectCts.Token);
+                using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                stepCts.CancelAfter(TimeSpan.FromSeconds(7));
+
+                await remoteClient.ConnectAsync(_remoteHost, _remotePort, stepCts.Token);
 
                 var localStream = localClient.GetStream();
                 var remoteStream = remoteClient.GetStream();
 
-                var headerBytes = await ReadHttpHeadersAsync(localStream, connectCts.Token);
-                if (headerBytes.Length == 0) return;
+                var reqHeaderBytes = await ReadHttpHeadersAsync(localStream, stepCts.Token);
+                if (reqHeaderBytes.Length == 0) return;
 
-                var headerText = Encoding.ASCII.GetString(headerBytes);
-                if (_authHeaderValue != null && !headerText.Contains("Proxy-Authorization:", StringComparison.OrdinalIgnoreCase))
+                var reqHeaderText = Encoding.ASCII.GetString(reqHeaderBytes);
+                bool isConnect = reqHeaderText.StartsWith("CONNECT ", StringComparison.OrdinalIgnoreCase);
+
+                if (_authHeaderValue != null && !reqHeaderText.Contains("Proxy-Authorization:", StringComparison.OrdinalIgnoreCase))
                 {
-                    var insertPos = headerText.IndexOf("\r\n", StringComparison.Ordinal);
+                    var insertPos = reqHeaderText.IndexOf("\r\n", StringComparison.Ordinal);
                     if (insertPos > 0)
                     {
-                        headerText = headerText.Insert(insertPos + 2, $"Proxy-Authorization: {_authHeaderValue}\r\n");
+                        reqHeaderText = reqHeaderText.Insert(insertPos + 2, $"Proxy-Authorization: {_authHeaderValue}\r\n");
                     }
                 }
 
-                var modifiedHeaders = Encoding.ASCII.GetBytes(headerText);
-                await remoteStream.WriteAsync(modifiedHeaders, connectCts.Token);
-                await remoteStream.FlushAsync(connectCts.Token);
+                var modifiedReq = Encoding.ASCII.GetBytes(reqHeaderText);
+                await remoteStream.WriteAsync(modifiedReq, stepCts.Token);
+                await remoteStream.FlushAsync(stepCts.Token);
+
+                // Читаем заголовки ответа от внешнего прокси, чтобы убедиться, что соединение разрешено
+                var respHeaderBytes = await ReadHttpHeadersAsync(remoteStream, stepCts.Token);
+                if (respHeaderBytes.Length == 0)
+                {
+                    UpdateStatus("Прокси разорвал соединение");
+                    return;
+                }
+
+                var respHeaderText = Encoding.ASCII.GetString(respHeaderBytes);
+                var firstLine = respHeaderText.Split(new[] { "\r\n" }, StringSplitOptions.None)[0];
+
+                if (firstLine.Contains(" 200 "))
+                {
+                    UpdateStatus(isConnect ? "HTTPS-туннель 200 OK" : "HTTP 200 OK");
+                }
+                else
+                {
+                    UpdateStatus($"Ответ прокси: {firstLine}");
+                }
+
+                // Пересылаем заголовок ответа прокси обратно в LibVLC
+                await localStream.WriteAsync(respHeaderBytes, stepCts.Token);
+                await localStream.FlushAsync(stepCts.Token);
+
+                // Если прокси отклонил запрос (403, 407, 502), дочитываем тело ошибки и закрываем
+                if (!firstLine.Contains(" 200 ") && isConnect)
+                {
+                    return;
+                }
 
                 var t1 = localStream.CopyToAsync(remoteStream, 32768, ct);
                 var t2 = remoteStream.CopyToAsync(localStream, 32768, ct);
                 await Task.WhenAny(t1, t2);
             }
-            catch { }
+            catch (OperationCanceledException)
+            {
+                UpdateStatus("Таймаут ответа прокси");
+            }
+            catch (Exception ex)
+            {
+                UpdateStatus($"Ошибка моста: {ex.Message}");
+            }
         }
     }
 
