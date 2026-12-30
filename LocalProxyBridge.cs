@@ -57,6 +57,7 @@ public sealed class LocalProxyBridge : IDisposable
             try
             {
                 var client = await _listener.AcceptTcpClientAsync(ct);
+                client.NoDelay = true;
                 _ = HandleClientAsync(client, ct);
             }
             catch { break; }
@@ -66,18 +67,17 @@ public sealed class LocalProxyBridge : IDisposable
     private async Task HandleClientAsync(TcpClient localClient, CancellationToken ct)
     {
         using (localClient)
-        using (var remoteClient = new TcpClient())
+        using (var remoteClient = new TcpClient { NoDelay = true })
         {
             try
             {
                 using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                connectCts.CancelAfter(TimeSpan.FromSeconds(6));
+                connectCts.CancelAfter(TimeSpan.FromSeconds(5));
                 await remoteClient.ConnectAsync(_remoteHost, _remotePort, connectCts.Token);
 
                 var localStream = localClient.GetStream();
                 var remoteStream = remoteClient.GetStream();
 
-                // Читаем заголовок первого HTTP-запроса от VLC и вставляем Proxy-Authorization
                 var headerBytes = await ReadHttpHeadersAsync(localStream, connectCts.Token);
                 if (headerBytes.Length == 0) return;
 
@@ -92,10 +92,11 @@ public sealed class LocalProxyBridge : IDisposable
                 }
 
                 var modifiedHeaders = Encoding.ASCII.GetBytes(headerText);
-                await remoteStream.WriteAsync(modifiedHeaders, ct);
+                await remoteStream.WriteAsync(modifiedHeaders, connectCts.Token);
+                await remoteStream.FlushAsync(connectCts.Token);
 
-                var t1 = localStream.CopyToAsync(remoteStream, 16384, ct);
-                var t2 = remoteStream.CopyToAsync(localStream, 16384, ct);
+                var t1 = localStream.CopyToAsync(remoteStream, 32768, ct);
+                var t2 = remoteStream.CopyToAsync(localStream, 32768, ct);
                 await Task.WhenAny(t1, t2);
             }
             catch { }
