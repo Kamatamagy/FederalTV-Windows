@@ -1,14 +1,4 @@
 <Application x:Class="FederalTV.App"
              xmlns="http://microsoft.com"
              xmlns:x="http://microsoft.com"
-             StartupUri="MainWindow.xaml">
-    <Application.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#263238"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="Cursor" Value="Hand"/>
-        </Style>
-    </Application.Resources>
-</Application>
+             StartupUri="MainWindow.xaml" />
