@@ -39,6 +39,16 @@ public partial class MainWindow : Window
         _settings = AppSettings.Load();
         FillSettingsUi();
 
+        _proxyBridge.OnStatusChanged += status => Dispatcher.Invoke(() =>
+        {
+            if (!_settings.ProxyEnabled || string.IsNullOrWhiteSpace(_settings.ProxyHost)) return;
+            bool isError = status.Contains("403") || status.Contains("407") ||
+                           status.Contains("Ошибка") || status.Contains("Таймаут") || status.Contains("разорвал");
+            ProxyStatusBadge.Background = new SolidColorBrush(isError ? Color.FromRgb(183, 28, 28) : Color.FromRgb(27, 94, 32));
+            ProxyStatusText.Foreground = Brushes.White;
+            ProxyStatusText.Text = $"● {_settings.ProxyHost.Trim()}:{_settings.ProxyPort} ({status})";
+        });
+
         _hideBarTimer.Tick += (_, _) =>
         {
             if (IsExpandedFullScreen &&
@@ -135,7 +145,7 @@ public partial class MainWindow : Window
         {
             ProxyStatusBadge.Background = new SolidColorBrush(Color.FromRgb(27, 94, 32));
             ProxyStatusText.Foreground = Brushes.White;
-            ProxyStatusText.Text = $"● Прокси: {_settings.ProxyHost.Trim()}:{_settings.ProxyPort}";
+            ProxyStatusText.Text = $"● Прокси: {_settings.ProxyHost.Trim()}:{_settings.ProxyPort} ({_proxyBridge.LastStatus})";
         }
         else
         {
