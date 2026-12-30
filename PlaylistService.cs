@@ -13,6 +13,7 @@ namespace FederalTV;
 public class PlaylistService
 {
     public static readonly string DefaultM3uUrl = string.Join("/", "https:/", "ngrch.github.io", "iptv", "ru.m3u");
+    public static readonly string BackupM3uUrl = string.Join("/", "https:/", "iptv-org.github.io", "iptv", "countries", "ru.m3u");
     public static readonly string DefaultXmltvUrl = string.Join("/", "https:/", "iptvx.one", "epg", "epg_lite.xml.gz");
 
     private static HttpClient CreateHttpClient(AppSettings settings)
@@ -35,7 +36,7 @@ public class PlaylistService
             handler.UseProxy = true;
         }
 
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("FederalTvWindows/1.0");
         return client;
     }
@@ -43,11 +44,27 @@ public class PlaylistService
     public async Task<List<TvChannel>> LoadChannelsAsync(AppSettings settings)
     {
         using var client = CreateHttpClient(settings);
-        var url = string.IsNullOrWhiteSpace(settings.CustomM3uUrl) ? DefaultM3uUrl : settings.CustomM3uUrl.Trim();
-        var m3uText = await client.GetStringAsync(url);
+        var allParsed = new List<TvChannel>();
 
-        var parsed = ParseM3u(m3uText);
-        var filtered = ChannelSorter.FilterByRegion(parsed, settings.SelectedRegionId);
+        if (!string.IsNullOrWhiteSpace(settings.CustomM3uUrl))
+        {
+            var m3uText = await client.GetStringAsync(settings.CustomM3uUrl.Trim());
+            allParsed.AddRange(ParseM3u(m3uText));
+        }
+        else
+        {
+            var t1 = SafeDownloadStringAsync(client, DefaultM3uUrl);
+            var t2 = SafeDownloadStringAsync(client, BackupM3uUrl);
+            await Task.WhenAll(t1, t2);
+
+            if (!string.IsNullOrEmpty(t1.Result)) allParsed.AddRange(ParseM3u(t1.Result));
+            if (!string.IsNullOrEmpty(t2.Result)) allParsed.AddRange(ParseM3u(t2.Result));
+        }
+
+        if (allParsed.Count == 0)
+            throw new Exception("Не удалось загрузить плейлист (проверьте интернет или настройки прокси)");
+
+        var filtered = ChannelSorter.FilterByRegion(allParsed, settings.SelectedRegionId);
         var sorted = ChannelSorter.DeduplicateAndSort(filtered, settings.SelectedRegionId);
 
         for (int i = 0; i < sorted.Count; i++)
@@ -55,6 +72,12 @@ public class PlaylistService
             sorted[i].DisplayNumberAndTitle = $"{i + 1}. {sorted[i].Title}";
         }
         return sorted;
+    }
+
+    private static async Task<string> SafeDownloadStringAsync(HttpClient client, string url)
+    {
+        try { return await client.GetStringAsync(url); }
+        catch { return ""; }
     }
 
     public async Task AttachEpgAsync(List<TvChannel> channels, AppSettings settings)
