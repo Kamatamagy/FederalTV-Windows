@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private MediaPlayer? _mediaPlayer;
     private AppSettings _settings = new();
     private readonly PlaylistService _playlistService = new();
+    private readonly LocalProxyBridge _proxyBridge = new();
     private List<TvChannel> _channels = new();
 
     private int _currentIndex = 0;
@@ -75,6 +76,7 @@ public partial class MainWindow : Window
             _mediaPlayer?.Stop();
             _mediaPlayer?.Dispose();
             _libVlc?.Dispose();
+            _proxyBridge.Dispose();
         };
     }
 
@@ -83,6 +85,7 @@ public partial class MainWindow : Window
         _mediaPlayer?.Stop();
         _mediaPlayer?.Dispose();
         _libVlc?.Dispose();
+        _proxyBridge.Stop();
 
         var vlcOptions = new List<string>
         {
@@ -92,10 +95,10 @@ public partial class MainWindow : Window
             "--http-referrer=https://wink.ru"
         };
 
-        var proxyUri = _settings.BuildVlcProxyUri();
-        if (!string.IsNullOrEmpty(proxyUri))
+        if (_settings.ProxyEnabled && !string.IsNullOrWhiteSpace(_settings.ProxyHost))
         {
-            vlcOptions.Add($"--http-proxy={proxyUri}");
+            _proxyBridge.Start(_settings.ProxyHost, _settings.ProxyPort, _settings.ProxyUser, _settings.ProxyPassword);
+            vlcOptions.Add($"--http-proxy=http://127.0.0.1:{_proxyBridge.LocalPort}");
         }
 
         _libVlc = new LibVLC(vlcOptions.ToArray());
