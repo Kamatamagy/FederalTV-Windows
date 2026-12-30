@@ -8,38 +8,22 @@ public partial class MainWindow : Window
 {
     private void FillSettingsUi()
     {
-        RegionComboBox.SelectedValue = _settings.SelectedRegionId;
-        ProxyEnabledCheck.IsChecked = _settings.ProxyEnabled;
-        ProxyHostBox.Text = _settings.ProxyHost;
-        ProxyPortBox.Text = _settings.ProxyPort.ToString();
-        ProxyUserBox.Text = _settings.ProxyUser;
-        ProxyPassBox.Password = _settings.ProxyPassword;
-        M3uUrlBox.Text = _settings.CustomM3uUrl;
-        EpgUrlBox.Text = _settings.CustomEpgUrl;
+        SettingsPanel.LoadFrom(_settings);
+        SettingsPanel.OnCloseRequested += CloseAllPanels;
+        SettingsPanel.OnSettingsSaved += async aspectIndex =>
+        {
+            SettingsPanel.SaveTo(_settings);
+            ApplyAspectRatio(aspectIndex);
+            CloseAllPanels();
+            InitVlcPlayer();
+            await LoadPlaylistAsync();
+        };
     }
 
-    private async void SaveSettingsBtn_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.SelectedRegionId = RegionComboBox.SelectedValue?.ToString() ?? "tat";
-        _settings.ProxyEnabled = ProxyEnabledCheck.IsChecked == true;
-        _settings.ProxyHost = ProxyHostBox.Text.Trim();
-        _settings.ProxyPort = int.TryParse(ProxyPortBox.Text.Trim(), out var p) && p > 0 ? p : 8080;
-        _settings.ProxyUser = ProxyUserBox.Text.Trim();
-        _settings.ProxyPassword = ProxyPassBox.Password;
-        _settings.CustomM3uUrl = M3uUrlBox.Text.Trim();
-        _settings.CustomEpgUrl = EpgUrlBox.Text.Trim();
-        _settings.Save();
-
-        ApplyAspectRatio();
-        CloseAllPanels();
-        InitVlcPlayer();
-        await LoadPlaylistAsync();
-    }
-
-    private void ApplyAspectRatio()
+    private void ApplyAspectRatio(int aspectIndex)
     {
         if (_mediaPlayer == null) return;
-        _mediaPlayer.AspectRatio = AspectComboBox.SelectedIndex switch
+        _mediaPlayer.AspectRatio = aspectIndex switch
         {
             1 => "16:9",
             2 => "16:10",
