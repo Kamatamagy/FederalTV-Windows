@@ -1,0 +1,28 @@
+name: Build Windows TV App
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Скачивание кода
+        uses: actions/checkout@v4
+
+      - name: Установка .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Сборка FederalTV.exe (x64)
+        run: dotnet publish FederalTV.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o publish_out
+
+      - name: Загрузка готового архива
+        uses: actions/upload-artifact@v4
+        with:
+          name: FederalTV-Windows-x64
+          path: publish_out/
