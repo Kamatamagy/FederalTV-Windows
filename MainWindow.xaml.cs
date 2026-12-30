@@ -37,7 +37,6 @@ public partial class MainWindow : Window
         Core.Initialize();
 
         _settings = AppSettings.Load();
-        RegionComboBox.ItemsSource = RegionsData.All;
         FillSettingsUi();
 
         _hideBarTimer.Tick += (_, _) =>
