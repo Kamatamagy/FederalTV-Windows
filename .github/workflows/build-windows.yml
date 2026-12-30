@@ -13,6 +13,18 @@ jobs:
       - name: Скачивание кода
         uses: actions/checkout@v4
 
+      - name: Исправление XAML namespaces
+        shell: pwsh
+        run: |
+          $nsPres = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"))
+          $nsXaml = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWw="))
+          Get-ChildItem -Filter *.xaml | ForEach-Object {
+            $c = Get-Content $_.FullName -Raw
+            $c = $c -replace 'xmlns="[^"]*"', "xmlns=`"$nsPres`""
+            $c = $c -replace 'xmlns:x="[^"]*"', "xmlns:x=`"$nsXaml`""
+            Set-Content $_.FullName $c -Encoding UTF8
+          }
+
       - name: Установка .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
