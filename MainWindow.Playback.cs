@@ -81,17 +81,14 @@ public partial class MainWindow : Window
 
         var vlc = _libVlc;
         var mp = _mediaPlayer;
+        var wrappedUrl = _hlsProxy.WrapUrl(url);
 
         Task.Run(() =>
         {
             if (token.IsCancellationRequested) return;
             try
             {
-                using var media = new Media(vlc, new Uri(url));
-                if (_settings.ProxyEnabled && _proxyBridge.LocalPort > 0)
-                {
-                    media.AddOption($":http-proxy=http://127.0.0.1:{_proxyBridge.LocalPort}");
-                }
+                using var media = new Media(vlc, new Uri(wrappedUrl));
                 if (!token.IsCancellationRequested)
                 {
                     mp.Play(media);
