@@ -119,14 +119,21 @@ public partial class MainWindow : Window
         {
             "--network-caching=1500",
             "--http-reconnect",
-            "--http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "--http-referrer=https://russia-tv.online"
+            "--http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         };
 
         if (_settings.ProxyEnabled && !string.IsNullOrWhiteSpace(_settings.ProxyHost))
         {
             _proxyBridge.Start(_settings.ProxyHost, _settings.ProxyPort, _settings.ProxyUser, _settings.ProxyPassword);
-            vlcOptions.Add($"--http-proxy=http://127.0.0.1:{_proxyBridge.LocalPort}");
+            var localProxyUrl = $"http://127.0.0.1:{_proxyBridge.LocalPort}";
+            Environment.SetEnvironmentVariable("http_proxy", localProxyUrl);
+            Environment.SetEnvironmentVariable("https_proxy", localProxyUrl);
+            vlcOptions.Add($"--http-proxy={localProxyUrl}");
+        }
+        else
+        {
+            Environment.SetEnvironmentVariable("http_proxy", null);
+            Environment.SetEnvironmentVariable("https_proxy", null);
         }
 
         UpdateProxyIndicator();
