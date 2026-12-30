@@ -16,29 +16,38 @@ public class PlaylistService
     private static string B64(string s) => Encoding.UTF8.GetString(Convert.FromBase64String(s));
 
     public static readonly string DefaultM3uUrl = B64("aHR0cHM6Ly9uZ3JjaC5naXRodWIuaW8vaXB0di9ydS5tM3U=");
+    public static readonly string BackupM3uUrl = B64("aHR0cHM6Ly9pcHR2LW9yZy5naXRodWIuaW8vaXB0di9jb3VudHJpZXMvcnUubTN1");
     public static readonly string DefaultXmltvUrl = B64("aHR0cHM6Ly9pcHR2eC5vbmUvZXBnL2VwZ19saXRlLnhtbC5neg==");
 
-    private static HttpClient CreateHttpClient(AppSettings settings)
+    private static readonly string CacheM3uPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cached_playlist.m3u");
+
+    private static HttpClient CreateHttpClient(AppSettings settings, int timeoutSec = 25)
     {
         var handler = new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             AllowAutoRedirect = true,
+            PreAuthenticate = true,
             ServerCertificateCustomValidationCallback = (_, _, _, _) => true
         };
 
         if (settings.ProxyEnabled && !string.IsNullOrWhiteSpace(settings.ProxyHost))
         {
-            var proxy = new WebProxy(settings.ProxyHost.Trim(), settings.ProxyPort);
+            var proxy = new WebProxy(settings.ProxyHost.Trim(), settings.ProxyPort)
+            {
+                BypassProxyOnLocal = true
+            };
             if (!string.IsNullOrWhiteSpace(settings.ProxyUser))
             {
-                proxy.Credentials = new NetworkCredential(settings.ProxyUser.Trim(), settings.ProxyPassword);
+                var creds = new NetworkCredential(settings.ProxyUser.Trim(), settings.ProxyPassword);
+                proxy.Credentials = creds;
+                handler.DefaultProxyCredentials = creds;
             }
             handler.Proxy = proxy;
             handler.UseProxy = true;
         }
 
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(timeoutSec) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("FederalTvWindows/1.0");
         return client;
     }
@@ -46,17 +55,40 @@ public class PlaylistService
     public async Task<List<TvChannel>> LoadChannelsAsync(AppSettings settings)
     {
         var customSource = settings.CustomM3uUrl.Trim().Trim('"');
-        string m3uText;
+        string m3uText = "";
 
         if (!string.IsNullOrWhiteSpace(customSource) && File.Exists(customSource))
         {
             m3uText = await File.ReadAllTextAsync(customSource, Encoding.UTF8);
         }
+        else if (!string.IsNullOrWhiteSpace(customSource))
+        {
+            using var client = CreateHttpClient(settings, 25);
+            m3uText = await client.GetStringAsync(customSource);
+        }
         else
         {
-            using var client = CreateHttpClient(settings);
-            var url = string.IsNullOrWhiteSpace(customSource) ? DefaultM3uUrl : customSource;
-            m3uText = await client.GetStringAsync(url);
+            using var client = CreateHttpClient(settings, 25);
+            try
+            {
+                m3uText = await client.GetStringAsync(DefaultM3uUrl);
+            }
+            catch
+            {
+                try
+                {
+                    m3uText = await client.GetStringAsync(BackupM3uUrl);
+                }
+                catch when (File.Exists(CacheM3uPath))
+                {
+                    m3uText = await File.ReadAllTextAsync(CacheM3uPath, Encoding.UTF8);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(m3uText))
+            {
+                try { await File.WriteAllTextAsync(CacheM3uPath, m3uText, Encoding.UTF8); } catch { }
+            }
         }
 
         var parsed = ParseM3u(m3uText);
@@ -85,7 +117,7 @@ public class PlaylistService
             }
             else
             {
-                client = CreateHttpClient(settings);
+                client = CreateHttpClient(settings, 30);
                 var url = string.IsNullOrWhiteSpace(customEpg) ? DefaultXmltvUrl : customEpg;
                 response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
                 if (!response.IsSuccessStatusCode)
