@@ -25,6 +25,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _hideBarTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _bannerTimer = new() { Interval = TimeSpan.FromSeconds(4) };
 
+    private bool IsExpandedFullScreen => _isFullScreen || WindowState == WindowState.Maximized;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -36,7 +38,8 @@ public partial class MainWindow : Window
 
         _hideBarTimer.Tick += (_, _) =>
         {
-            if (ChannelsPanel.Visibility != Visibility.Visible &&
+            if (IsExpandedFullScreen &&
+                ChannelsPanel.Visibility != Visibility.Visible &&
                 EpgPanel.Visibility != Visibility.Visible &&
                 SettingsPanel.Visibility != Visibility.Visible)
             {
@@ -49,6 +52,16 @@ public partial class MainWindow : Window
         {
             StatusBanner.Visibility = Visibility.Collapsed;
             _bannerTimer.Stop();
+        };
+
+        StateChanged += (_, _) =>
+        {
+            if (IsExpandedFullScreen) ShowBottomBar();
+            else
+            {
+                _hideBarTimer.Stop();
+                BottomBar.Visibility = Visibility.Visible;
+            }
         };
 
         Loaded += async (_, _) =>
@@ -207,7 +220,10 @@ public partial class MainWindow : Window
     {
         BottomBar.Visibility = Visibility.Visible;
         _hideBarTimer.Stop();
-        _hideBarTimer.Start();
+        if (IsExpandedFullScreen)
+        {
+            _hideBarTimer.Start();
+        }
     }
 
     private void ShowBanner(string text)
