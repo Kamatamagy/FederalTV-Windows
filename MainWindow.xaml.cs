@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -23,6 +24,7 @@ public partial class MainWindow : Window
     private int _lastDirection = 1;
     private bool _isFullScreen = false;
     private bool _isInternalSelection = false;
+    private CancellationTokenSource? _playCts;
 
     private readonly DispatcherTimer _hideBarTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _bannerTimer = new() { Interval = TimeSpan.FromSeconds(4) };
@@ -74,19 +76,35 @@ public partial class MainWindow : Window
 
         Closed += (_, _) =>
         {
-            _mediaPlayer?.Stop();
-            _mediaPlayer?.Dispose();
-            _libVlc?.Dispose();
+            _playCts?.Cancel();
+            var mp = _mediaPlayer;
+            var vlc = _libVlc;
+            _mediaPlayer = null;
+            _libVlc = null;
+            Task.Run(() =>
+            {
+                try { mp?.Stop(); mp?.Dispose(); vlc?.Dispose(); } catch { }
+            });
             _proxyBridge.Dispose();
         };
     }
 
     private void InitVlcPlayer()
     {
-        _mediaPlayer?.Stop();
-        _mediaPlayer?.Dispose();
-        _libVlc?.Dispose();
+        _playCts?.Cancel();
+        var oldMp = _mediaPlayer;
+        var oldVlc = _libVlc;
+        _mediaPlayer = null;
+        _libVlc = null;
         _proxyBridge.Stop();
+
+        if (oldMp != null || oldVlc != null)
+        {
+            Task.Run(() =>
+            {
+                try { oldMp?.Stop(); oldMp?.Dispose(); oldVlc?.Dispose(); } catch { }
+            });
+        }
 
         var vlcOptions = new List<string>
         {
@@ -197,8 +215,26 @@ public partial class MainWindow : Window
     private void StartStreamUrl(string url)
     {
         if (_libVlc == null || _mediaPlayer == null) return;
-        using var media = new Media(_libVlc, new Uri(url));
-        _mediaPlayer.Play(media);
+
+        _playCts?.Cancel();
+        _playCts = new CancellationTokenSource();
+        var token = _playCts.Token;
+        var vlc = _libVlc;
+        var mp = _mediaPlayer;
+
+        Task.Run(() =>
+        {
+            if (token.IsCancellationRequested) return;
+            try
+            {
+                using var media = new Media(vlc, new Uri(url));
+                if (!token.IsCancellationRequested)
+                {
+                    mp.Play(media);
+                }
+            }
+            catch { }
+        }, token);
     }
 
     private void HandleStreamError()
