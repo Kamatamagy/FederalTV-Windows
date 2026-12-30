@@ -13,7 +13,7 @@ jobs:
       - name: Скачивание кода
         uses: actions/checkout@v4
 
-      - name: Исправление XAML namespaces
+      - name: Исправление XAML namespaces и x:Class
         shell: pwsh
         run: |
           $nsPres = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93aW5meC8yMDA2L3hhbWwvcHJlc2VudGF0aW9u"))
@@ -22,6 +22,12 @@ jobs:
             $c = Get-Content $_.FullName -Raw
             $c = $c -replace '(?<=[\s<])xmlns="[^"]*"', "xmlns=`"$nsPres`""
             $c = $c -replace '(?<=[\s<])xmlns:x="[^"]*"', "xmlns:x=`"$nsXaml`""
+            if ($_.Name -eq "MainWindow.xaml" -and $c -notmatch 'x:Class=') {
+              $c = $c -replace '<Window\b', '<Window x:Class="FederalTV.MainWindow"'
+            }
+            if ($_.Name -eq "App.xaml" -and $c -notmatch 'x:Class=') {
+              $c = $c -replace '<Application\b', '<Application x:Class="FederalTV.App"'
+            }
             Set-Content $_.FullName $c -Encoding UTF8
           }
 
