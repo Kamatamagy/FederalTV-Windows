@@ -188,5 +188,6 @@ public partial class MainWindow : Window
             WindowStyle = WindowStyle.SingleBorderWindow;
             WindowState = WindowState.Normal;
         }
+        ShowBottomBar();
     }
 }
