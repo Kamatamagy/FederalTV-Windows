@@ -1,0 +1,133 @@
+<Window x:Class="FederalTV.MainWindow"
+        xmlns="http://microsoft.com"
+        xmlns:x="http://microsoft.com"
+        xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+        Title="Федеральное ТВ" Height="640" Width="1100"
+        Background="Black" WindowStartupLocation="CenterScreen"
+        KeyDown="Window_KeyDown" PreviewMouseWheel="Window_PreviewMouseWheel">
+
+    <Grid>
+        <vlc:VideoView x:Name="VideoPlayerView" MouseLeftButtonDown="VideoPlayerView_MouseLeftButtonDown">
+            <Grid Background="Transparent">
+                <Border x:Name="StatusBanner" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
+                        Margin="0,20,0,0" Background="#D9B71C1C" CornerRadius="6" Padding="16,8">
+                    <TextBlock x:Name="StatusBannerText" Foreground="White" FontSize="14"/>
+                </Border>
+
+                <StackPanel x:Name="CenterOverlay" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock x:Name="CenterStatusText" Text="Загрузка каналов..." Foreground="White" FontSize="18" HorizontalAlignment="Center"/>
+                    <StackPanel x:Name="ErrorButtonsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0" Visibility="Collapsed">
+                        <Button Content="Повторить" Click="RetryBtn_Click" Margin="0,0,10,0"/>
+                        <Button Content="Настройки и Прокси" Click="SettingsBtn_Click"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <Border x:Name="BottomBar" VerticalAlignment="Bottom" Background="#CC000000" Padding="20,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock x:Name="ChannelTitleText" Foreground="White" FontSize="18" FontWeight="Bold"/>
+                            <TextBlock x:Name="ProgramTitleText" Foreground="#CCCCCC" FontSize="14" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Каналы" Click="ChannelsBtn_Click" Margin="0,0,6,0"/>
+                            <Button Content="EPG" Click="EpgBtn_Click" Margin="0,0,6,0"/>
+                            <Button x:Name="TopmostBtn" Content="Поверх окон" Click="TopmostBtn_Click" Margin="0,0,6,0"/>
+                            <Button Content="Настройки" Click="SettingsBtn_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="ChannelsPanel" Visibility="Collapsed" HorizontalAlignment="Left" Width="340" Background="#EE121212" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                            <TextBlock Text="Список каналов" Foreground="White" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <Button Content="✕" HorizontalAlignment="Right" Click="ClosePanels_Click" Padding="8,2"/>
+                        </DockPanel>
+                        <ListBox x:Name="ChannelsListBox" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                                 SelectionChanged="ChannelsListBox_SelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="4,6">
+                                        <TextBlock Text="{Binding DisplayNumberAndTitle}" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding CurrentProgramTitle}" Foreground="#AAAAAA" FontSize="12"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="EpgPanel" Visibility="Collapsed" HorizontalAlignment="Right" Width="380" Background="#EE141414" Padding="14">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                            <TextBlock Text="Телепрограмма (EPG)" Foreground="White" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <Button Content="✕" HorizontalAlignment="Right" Click="ClosePanels_Click" Padding="8,2"/>
+                        </DockPanel>
+                        <ListBox x:Name="EpgListBox" Grid.Row="1" Background="Transparent" BorderThickness="0">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding TimeFormatted}" Foreground="White" FontSize="13" Margin="2,4" TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="SettingsPanel" Visibility="Collapsed" HorizontalAlignment="Right" Width="380" Background="#F2181818" Padding="16">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,12">
+                                <TextBlock Text="Настройки и HTTP-Прокси" Foreground="White" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                                <Button Content="✕" HorizontalAlignment="Right" Click="ClosePanels_Click" Padding="8,2"/>
+                            </DockPanel>
+
+                            <TextBlock Text="Регион вещания:" Foreground="#CCCCCC" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="RegionComboBox" DisplayMemberPath="Name" SelectedValuePath="Id" Margin="0,0,0,12"/>
+
+                            <TextBlock Text="Формат кадра:" Foreground="#CCCCCC" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="AspectComboBox" SelectedIndex="0" Margin="0,0,0,14">
+                                <ComboBoxItem Content="Оригинал (По размеру окна)"/>
+                                <ComboBoxItem Content="Растянуть на весь экран (16:9)"/>
+                                <ComboBoxItem Content="Обрезать без полос (4:3 -> 16:9)"/>
+                            </ComboBox>
+
+                            <CheckBox x:Name="ProxyEnabledCheck" Content="Использовать HTTP-прокси" Foreground="White" FontWeight="Bold" Margin="0,4,0,8"/>
+
+                            <TextBlock Text="Сервер прокси (IP или домен):" Foreground="#CCCCCC" FontSize="12"/>
+                            <TextBox x:Name="ProxyHostBox" Margin="0,2,0,8" Padding="4"/>
+
+                            <TextBlock Text="Порт прокси:" Foreground="#CCCCCC" FontSize="12"/>
+                            <TextBox x:Name="ProxyPortBox" Text="8080" Margin="0,2,0,8" Padding="4"/>
+
+                            <TextBlock Text="Логин прокси (если требуется):" Foreground="#CCCCCC" FontSize="12"/>
+                            <TextBox x:Name="ProxyUserBox" Margin="0,2,0,8" Padding="4"/>
+
+                            <TextBlock Text="Пароль прокси:" Foreground="#CCCCCC" FontSize="12"/>
+                            <PasswordBox x:Name="ProxyPassBox" Margin="0,2,0,14" Padding="4"/>
+
+                            <TextBlock Text="Своя ссылка M3U (пусто = авто):" Foreground="#CCCCCC" FontSize="12"/>
+                            <TextBox x:Name="M3uUrlBox" Margin="0,2,0,8" Padding="4"/>
+
+                            <TextBlock Text="Своя ссылка XMLTV EPG:" Foreground="#CCCCCC" FontSize="12"/>
+                            <TextBox x:Name="EpgUrlBox" Margin="0,2,0,14" Padding="4"/>
+
+                            <Button Content="Сохранить и применить" Click="SaveSettingsBtn_Click" Background="#1976D2" FontWeight="Bold" Padding="12,8"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </vlc:VideoView>
+    </Grid>
+</Window>
