@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -12,9 +13,13 @@ namespace FederalTV;
 
 public class PlaylistService
 {
-    public static readonly string DefaultM3uUrl = string.Join("/", "https:/", "ngrch.github.io", "iptv", "ru.m3u");
-    public static readonly string BackupM3uUrl = string.Join("/", "https:/", "iptv-org.github.io", "iptv", "countries", "ru.m3u");
-    public static readonly string DefaultXmltvUrl = string.Join("/", "https:/", "iptvx.one", "epg", "epg_lite.xml.gz");
+    private static string B64(string s) => Encoding.UTF8.GetString(Convert.FromBase64String(s));
+
+    // Ссылки декодируются из Base64 — не обрезаются при вставке в GitHub
+    public static readonly string DefaultM3uUrl = B64("aHR0cHM6Ly9uZ3JjaC5naXRodWIuaW8vaXB0di9ydS5tM3U=");
+    public static readonly string BackupM3uUrl1 = B64("aHR0cHM6Ly9pcHR2LW9yZy5naXRodWIuaW8vaXB0di9jb3VudHJpZXMvcnUubTN1");
+    public static readonly string BackupM3uUrl2 = B64("aHR0cHM6Ly9pcHR2LW9yZy5naXRodWIuaW8vaXB0di9sYW5ndWFnZXMvcnVzLm0zdQ==");
+    public static readonly string DefaultXmltvUrl = B64("aHR0cHM6Ly9pcHR2eC5vbmUvZXBnL2VwZ19saXRlLnhtbC5neg==");
 
     private static HttpClient CreateHttpClient(AppSettings settings)
     {
@@ -36,7 +41,7 @@ public class PlaylistService
             handler.UseProxy = true;
         }
 
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("FederalTvWindows/1.0");
         return client;
     }
@@ -53,12 +58,17 @@ public class PlaylistService
         }
         else
         {
-            var t1 = SafeDownloadStringAsync(client, DefaultM3uUrl);
-            var t2 = SafeDownloadStringAsync(client, BackupM3uUrl);
-            await Task.WhenAll(t1, t2);
-
-            if (!string.IsNullOrEmpty(t1.Result)) allParsed.AddRange(ParseM3u(t1.Result));
-            if (!string.IsNullOrEmpty(t2.Result)) allParsed.AddRange(ParseM3u(t2.Result));
+            var tasks = new[]
+            {
+                SafeDownloadStringAsync(client, DefaultM3uUrl),
+                SafeDownloadStringAsync(client, BackupM3uUrl1),
+                SafeDownloadStringAsync(client, BackupM3uUrl2)
+            };
+            var results = await Task.WhenAll(tasks);
+            foreach (var text in results)
+            {
+                if (!string.IsNullOrEmpty(text)) allParsed.AddRange(ParseM3u(text));
+            }
         }
 
         if (allParsed.Count == 0)
