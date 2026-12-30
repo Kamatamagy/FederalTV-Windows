@@ -23,7 +23,6 @@ public sealed class HlsProxyServer : IDisposable
         Stop();
         _httpClient = CreateClient(settings);
 
-        // Находим свободный локальный порт
         var tempTcp = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         tempTcp.Start();
         Port = ((IPEndPoint)tempTcp.LocalEndpoint).Port;
@@ -146,7 +145,6 @@ public sealed class HlsProxyServer : IDisposable
 
             if (trimmed.StartsWith("#"))
             {
-                // Переписываем URI="..." внутри тегов #EXT-X-KEY и #EXT-X-MEDIA
                 var updated = System.Text.RegularExpressions.Regex.Replace(
                     line,
                     @"URI=""([^""]+)""",
@@ -172,21 +170,27 @@ public sealed class HlsProxyServer : IDisposable
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             AllowAutoRedirect = true,
+            PreAuthenticate = true,
             ServerCertificateCustomValidationCallback = (_, _, _, _) => true
         };
 
         if (settings.ProxyEnabled && !string.IsNullOrWhiteSpace(settings.ProxyHost))
         {
-            var proxy = new WebProxy(settings.ProxyHost.Trim(), settings.ProxyPort);
+            var proxy = new WebProxy(settings.ProxyHost.Trim(), settings.ProxyPort)
+            {
+                BypassProxyOnLocal = true
+            };
             if (!string.IsNullOrWhiteSpace(settings.ProxyUser))
             {
-                proxy.Credentials = new NetworkCredential(settings.ProxyUser.Trim(), settings.ProxyPassword);
+                var creds = new NetworkCredential(settings.ProxyUser.Trim(), settings.ProxyPassword);
+                proxy.Credentials = creds;
+                handler.DefaultProxyCredentials = creds;
             }
             handler.Proxy = proxy;
             handler.UseProxy = true;
         }
 
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         );
