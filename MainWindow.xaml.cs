@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+using LibVLCSharp.Shared;
+
+namespace FederalTV;
+
+public partial class MainWindow : Window
+{
+    private LibVLC? _libVlc;
+    private MediaPlayer? _mediaPlayer;
+    private AppSettings _settings = new();
+    private readonly PlaylistService _playlistService = new();
+    private List<TvChannel> _channels = new();
+
+    private int _currentIndex = 0;
+    private int _currentBackupAttempt = 0;
+    private int _consecutiveFailures = 0;
+    private int _lastDirection = 1;
+    private bool _isFullScreen = false;
+    private bool _isInternalSelection = false;
+
+    private readonly DispatcherTimer _hideBarTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly DispatcherTimer _bannerTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Core.Initialize();
+
+        _settings = AppSettings.Load();
+        RegionComboBox.ItemsSource = RegionsData.All;
+        FillSettingsUi();
+
+        _hideBarTimer.Tick += (_, _) =>
+        {
+            if (ChannelsPanel.Visibility != Visibility.Visible &&
+                EpgPanel.Visibility != Visibility.Visible &&
+                SettingsPanel.Visibility != Visibility.Visible)
+            {
+                BottomBar.Visibility = Visibility.Collapsed;
+            }
+            _hideBarTimer.Stop();
+        };
+
+        _bannerTimer.Tick += (_, _) =>
+        {
+            StatusBanner.Visibility = Visibility.Collapsed;
+            _bannerTimer.Stop();
+        };
+
+        Loaded += async (_, _) =>
+        {
+            InitVlcPlayer();
+            await LoadPlaylistAsync();
+        };
+
+        Closed += (_, _) =>
+        {
+            _mediaPlayer?.Stop();
+            _mediaPlayer?.Dispose();
+            _libVlc?.Dispose();
+        };
+    }
+
+    private void InitVlcPlayer()
+    {
+        _mediaPlayer?.Stop();
+        _mediaPlayer?.Dispose();
+        _libVlc?.Dispose();
+
+        var vlcOptions = new List<string>
+        {
+            "--network-caching=1500",
+            "--http-reconnect"
+        };
+
+        var proxyUri = _settings.BuildVlcProxyUri();
+        if (!string.IsNullOrEmpty(proxyUri))
+        {
+            vlcOptions.Add($"--http-proxy={proxyUri}");
+        }
+
+        _libVlc = new LibVLC(vlcOptions.ToArray());
+        _mediaPlayer = new MediaPlayer(_libVlc);
+        _mediaPlayer.EncounteredError += (_, _) => Dispatcher.Invoke(HandleStreamError);
+        _mediaPlayer.Playing += (_, _) => Dispatcher.Invoke(() => _consecutiveFailures = 0);
+
+        VideoPlayerView.MediaPlayer = _mediaPlayer;
+    }
+
+    private async Task LoadPlaylistAsync()
+    {
+        CenterOverlay.Visibility = Visibility.Visible;
+        CenterStatusText.Text = "Загрузка каналов...";
+        ErrorButtonsPanel.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            _channels = await _playlistService.LoadChannelsAsync(_settings);
+            if (_channels.Count == 0)
+            {
+                CenterStatusText.Text = "Для выбранного региона каналов не найдено";
+                ErrorButtonsPanel.Visibility = Visibility.Visible;
+                return;
+            }
+
+            CenterOverlay.Visibility = Visibility.Collapsed;
+            ChannelsListBox.ItemsSource = _channels;
+
+            var savedIdx = _channels.FindIndex(c => c.Id == _settings.LastChannelId);
+            _currentIndex = savedIdx >= 0 ? savedIdx : 0;
+            _consecutiveFailures = 0;
+
+            PlayChannel(_currentIndex);
+
+            _ = Task.Run(async () =>
+            {
+                await _playlistService.AttachEpgAsync(_channels, _settings);
+                Dispatcher.Invoke(() =>
+                {
+                    ChannelsListBox.Items.Refresh();
+                    UpdateInfoBar();
+                });
+            });
+        }
+        catch (Exception ex)
+        {
+            CenterStatusText.Text = $"Ошибка загрузки: {ex.Message}";
+            ErrorButtonsPanel.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void PlayChannel(int index)
+    {
+        if (index < 0 || index >= _channels.Count || _libVlc == null || _mediaPlayer == null) return;
+
+        _currentIndex = index;
+        _currentBackupAttempt = 0;
+        var channel = _channels[index];
+
+        _settings.LastChannelId = channel.Id;
+        _settings.Save();
+
+        _isInternalSelection = true;
+        ChannelsListBox.SelectedIndex = index;
+        ChannelsListBox.ScrollIntoView(channel);
+        _isInternalSelection = false;
+
+        UpdateInfoBar();
+        ShowBottomBar();
+        StartStreamUrl(channel.StreamUrl);
+    }
+
+    private void StartStreamUrl(string url)
+    {
+        if (_libVlc == null || _mediaPlayer == null) return;
+        using var media = new Media(_libVlc, new Uri(url));
+        _mediaPlayer.Play(media);
+    }
+
+    private void HandleStreamError()
+    {
+        if (_channels.Count == 0) return;
+
+        var channel = _channels[_currentIndex];
+        var urls = channel.AllStreamUrls();
+        _currentBackupAttempt++;
+
+        if (_currentBackupAttempt < urls.Count)
+        {
+            ShowBanner($"«{channel.Title}»: резервный поток ({_currentBackupAttempt + 1}/{urls.Count})...");
+            StartStreamUrl(urls[_currentBackupAttempt]);
+            return;
+        }
+
+        _consecutiveFailures++;
+        if (_consecutiveFailures >= _channels.Count)
+        {
+            ShowBanner("Нет доступных рабочих потоков в плейлисте");
+            return;
+        }
+
+        var nextIdx = (_currentIndex + _lastDirection + _channels.Count) % _channels.Count;
+        ShowBanner($"Канал «{channel.Title}» недоступен — переключение...");
+        PlayChannel(nextIdx);
+    }
+
+    private void UpdateInfoBar()
+    {
+        if (_currentIndex < 0 || _currentIndex >= _channels.Count) return;
+        var ch = _channels[_currentIndex];
+        ChannelTitleText.Text = ch.DisplayNumberAndTitle;
+        ProgramTitleText.Text = ch.CurrentProgramTitle;
+        EpgListBox.ItemsSource = ch.Epg;
+    }
+
+    private void ShowBottomBar()
+    {
+        BottomBar.Visibility = Visibility.Visible;
+        _hideBarTimer.Stop();
+        _hideBarTimer.Start();
+    }
+
+    private void ShowBanner(string text)
+    {
+        StatusBannerText.Text = text;
+        StatusBanner.Visibility = Visibility.Visible;
+        _bannerTimer.Stop();
+        _bannerTimer.Start();
+    }
+}
