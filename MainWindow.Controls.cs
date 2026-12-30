@@ -47,6 +47,25 @@ public partial class MainWindow : Window
         };
     }
 
+    private void SourceBtn_Click(object sender, RoutedEventArgs e) => SwitchChannelSource();
+
+    private void SwitchChannelSource()
+    {
+        if (_channels.Count == 0) return;
+        var channel = _channels[_currentIndex];
+        var urls = channel.AllStreamUrls();
+        if (urls.Count <= 1)
+        {
+            ShowBanner($"У канала «{channel.Title}» только один источник в плейлисте");
+            return;
+        }
+
+        _currentBackupAttempt = (_currentBackupAttempt + 1) % urls.Count;
+        SourceBtn.Content = $"Источник {_currentBackupAttempt + 1}/{urls.Count}";
+        ShowBanner($"«{channel.Title}»: источник {_currentBackupAttempt + 1} из {urls.Count}");
+        StartStreamUrl(urls[_currentBackupAttempt]);
+    }
+
     private void ChannelsBtn_Click(object sender, RoutedEventArgs e)
     {
         EpgPanel.Visibility = Visibility.Collapsed;
@@ -127,6 +146,9 @@ public partial class MainWindow : Window
         {
             case Key.F11:
                 ToggleFullScreen();
+                break;
+            case Key.R:
+                SwitchChannelSource();
                 break;
             case Key.Escape:
                 if (ChannelsPanel.Visibility == Visibility.Visible || EpgPanel.Visibility == Visibility.Visible)
