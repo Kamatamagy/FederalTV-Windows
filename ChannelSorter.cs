@@ -64,27 +64,41 @@ public static class ChannelSorter
 
     public static bool IsWinkBlocked(string url) =>
         url.Contains("zabava", StringComparison.OrdinalIgnoreCase) ||
-        url.Contains("wink", StringComparison.OrdinalIgnoreCase);
+        url.Contains("wink", StringComparison.OrdinalIgnoreCase) ||
+        url.Contains("rt.ru", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsHd(string title) =>
-        Regex.IsMatch(title, @"\b(hd|fhd|uhd|4k)\b", RegexOptions.IgnoreCase);
+        Regex.IsMatch(title, @"\b(hd|fhd|uhd|4k|1080p|720p)\b", RegexOptions.IgnoreCase);
 
     public static string CanonicalKey(string raw)
     {
-        var norm = Regex.Replace(raw.ToLowerInvariant(), @"\b(hd|fhd|uhd|4k|sd|hq|lq|резерв|backup|alt|orig|оригинал|\+0|\+3)\b", "");
-        norm = Regex.Replace(norm, @"[^a-zа-я0-9]", "");
+        // Убираем всё в скобках [Geo-blocked], (1080p), (Москва) и технические метки
+        var cleaned = Regex.Replace(raw.ToLowerInvariant(), @"[\(\[\{].*?[\)\]\}]", " ");
+        cleaned = Regex.Replace(cleaned, @"\b(hd|fhd|uhd|4k|sd|hq|lq|1080p|720p|576p|резерв|backup|alt|orig|оригинал|\+0|\+3)\b", " ");
+        var norm = Regex.Replace(cleaned, @"[^a-zа-я0-9]", "");
+
         return norm switch
         {
-            "первый" or "первыйканал" or "1канал" => "первыйканал",
-            "россия1" => "россия1",
-            "матч" or "матчтв" => "матчтв",
-            "пятый" or "пятыйканал" or "5канал" => "пятыйканал",
-            "россияк" or "россиякультура" or "культура" => "россияк",
-            "россия24" => "россия24",
-            "твц" or "твцентр" => "твцентр",
-            "рен" or "рентв" => "рентв",
-            "тв3" => "тв3",
-            "муз" or "музтв" => "музтв",
+            "первый" or "первыйканал" or "1канал" or "channelone" or "channelonerussia" or "1tv" => "первыйканал",
+            "россия1" or "russia1" => "россия1",
+            "матч" or "матчтв" or "matchtv" => "матчтв",
+            "нтв" or "ntv" => "нтв",
+            "пятый" or "пятыйканал" or "5канал" or "5tv" or "channel5" => "пятыйканал",
+            "россияк" or "россиякультура" or "культура" or "russiak" or "russiaculture" => "россияк",
+            "россия24" or "russia24" => "россия24",
+            "карусель" or "karusel" => "карусель",
+            "отр" or "общественноетелевидениероссии" or "otr" => "отр",
+            "твц" or "твцентр" or "tvc" or "tvcenter" => "твцентр",
+            "рен" or "рентв" or "rentv" => "рентв",
+            "спас" or "spas" => "спас",
+            "стс" or "sts" or "ctc" => "стс",
+            "домашний" or "domashny" or "domashniy" => "домашний",
+            "тв3" or "tv3" => "тв3",
+            "пятница" or "pyatnitsa" or "friday" => "пятница",
+            "звезда" or "zvezda" => "звезда",
+            "мир" or "mir" => "мир",
+            "тнт" or "tnt" => "тнт",
+            "муз" or "музтв" or "muztv" => "музтв",
             _ => norm
         };
     }
@@ -103,7 +117,7 @@ public static class ChannelSorter
             "россияк" => 6,
             "россия24" => 7,
             "карусель" => 8,
-            "отр" or "общественноетелевидениероссии" => 9,
+            "отр" => 9,
             "твцентр" => 10,
             "рентв" => 11,
             "спас" => 12,
