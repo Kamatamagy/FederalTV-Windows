@@ -15,10 +15,7 @@ public class PlaylistService
 {
     private static string B64(string s) => Encoding.UTF8.GetString(Convert.FromBase64String(s));
 
-    // Ссылки декодируются из Base64 — не обрезаются при вставке в GitHub
     public static readonly string DefaultM3uUrl = B64("aHR0cHM6Ly9uZ3JjaC5naXRodWIuaW8vaXB0di9ydS5tM3U=");
-    public static readonly string BackupM3uUrl1 = B64("aHR0cHM6Ly9pcHR2LW9yZy5naXRodWIuaW8vaXB0di9jb3VudHJpZXMvcnUubTN1");
-    public static readonly string BackupM3uUrl2 = B64("aHR0cHM6Ly9pcHR2LW9yZy5naXRodWIuaW8vaXB0di9sYW5ndWFnZXMvcnVzLm0zdQ==");
     public static readonly string DefaultXmltvUrl = B64("aHR0cHM6Ly9pcHR2eC5vbmUvZXBnL2VwZ19saXRlLnhtbC5neg==");
 
     private static HttpClient CreateHttpClient(AppSettings settings)
@@ -41,7 +38,7 @@ public class PlaylistService
             handler.UseProxy = true;
         }
 
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("FederalTvWindows/1.0");
         return client;
     }
@@ -49,32 +46,11 @@ public class PlaylistService
     public async Task<List<TvChannel>> LoadChannelsAsync(AppSettings settings)
     {
         using var client = CreateHttpClient(settings);
-        var allParsed = new List<TvChannel>();
+        var url = string.IsNullOrWhiteSpace(settings.CustomM3uUrl) ? DefaultM3uUrl : settings.CustomM3uUrl.Trim();
+        var m3uText = await client.GetStringAsync(url);
 
-        if (!string.IsNullOrWhiteSpace(settings.CustomM3uUrl))
-        {
-            var m3uText = await client.GetStringAsync(settings.CustomM3uUrl.Trim());
-            allParsed.AddRange(ParseM3u(m3uText));
-        }
-        else
-        {
-            var tasks = new[]
-            {
-                SafeDownloadStringAsync(client, DefaultM3uUrl),
-                SafeDownloadStringAsync(client, BackupM3uUrl1),
-                SafeDownloadStringAsync(client, BackupM3uUrl2)
-            };
-            var results = await Task.WhenAll(tasks);
-            foreach (var text in results)
-            {
-                if (!string.IsNullOrEmpty(text)) allParsed.AddRange(ParseM3u(text));
-            }
-        }
-
-        if (allParsed.Count == 0)
-            throw new Exception("Не удалось загрузить плейлист (проверьте интернет или настройки прокси)");
-
-        var filtered = ChannelSorter.FilterByRegion(allParsed, settings.SelectedRegionId);
+        var parsed = ParseM3u(m3uText);
+        var filtered = ChannelSorter.FilterByRegion(parsed, settings.SelectedRegionId);
         var sorted = ChannelSorter.DeduplicateAndSort(filtered, settings.SelectedRegionId);
 
         for (int i = 0; i < sorted.Count; i++)
@@ -82,12 +58,6 @@ public class PlaylistService
             sorted[i].DisplayNumberAndTitle = $"{i + 1}. {sorted[i].Title}";
         }
         return sorted;
-    }
-
-    private static async Task<string> SafeDownloadStringAsync(HttpClient client, string url)
-    {
-        try { return await client.GetStringAsync(url); }
-        catch { return ""; }
     }
 
     public async Task AttachEpgAsync(List<TvChannel> channels, AppSettings settings)
