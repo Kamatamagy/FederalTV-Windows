@@ -66,6 +66,8 @@ public partial class MainWindow : Window
         StartStreamUrl(urls[_currentBackupAttempt]);
     }
 
+    private void ProxyBadge_Click(object sender, MouseButtonEventArgs e) => SettingsBtn_Click(sender, e);
+
     private void ChannelsBtn_Click(object sender, RoutedEventArgs e)
     {
         EpgPanel.Visibility = Visibility.Collapsed;
