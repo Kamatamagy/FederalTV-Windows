@@ -2,6 +2,7 @@
         xmlns="http://microsoft.com"
         xmlns:x="http://microsoft.com"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+        xmlns:local="clr-namespace:FederalTV"
         Title="Федеральное ТВ" Height="640" Width="1100"
         Background="Black" WindowStartupLocation="CenterScreen"
         KeyDown="Window_KeyDown" PreviewMouseWheel="Window_PreviewMouseWheel">
@@ -102,48 +103,7 @@
                     </Grid>
                 </Border>
 
-                <Border x:Name="SettingsPanel" Visibility="Collapsed" HorizontalAlignment="Right" Width="380" Background="#F2181818" Padding="16">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <TextBlock Text="Настройки и HTTP-Прокси" Foreground="White" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
-                                <Button Content="✕" HorizontalAlignment="Right" Click="ClosePanels_Click" Padding="8,2"/>
-                            </DockPanel>
-
-                            <TextBlock Text="Регион вещания:" Foreground="#CCCCCC" Margin="0,0,0,4"/>
-                            <ComboBox x:Name="RegionComboBox" DisplayMemberPath="Name" SelectedValuePath="Id" Margin="0,0,0,12"/>
-
-                            <TextBlock Text="Формат кадра:" Foreground="#CCCCCC" Margin="0,0,0,4"/>
-                            <ComboBox x:Name="AspectComboBox" SelectedIndex="0" Margin="0,0,0,14">
-                                <ComboBoxItem Content="Оригинал (По размеру окна)"/>
-                                <ComboBoxItem Content="Растянуть на весь экран (16:9)"/>
-                                <ComboBoxItem Content="Обрезать без полос (4:3 -> 16:9)"/>
-                            </ComboBox>
-
-                            <CheckBox x:Name="ProxyEnabledCheck" Content="Использовать HTTP-прокси" Foreground="White" FontWeight="Bold" Margin="0,4,0,8"/>
-
-                            <TextBlock Text="Сервер прокси (IP или домен):" Foreground="#CCCCCC" FontSize="12"/>
-                            <TextBox x:Name="ProxyHostBox" Margin="0,2,0,8" Padding="4"/>
-
-                            <TextBlock Text="Порт прокси:" Foreground="#CCCCCC" FontSize="12"/>
-                            <TextBox x:Name="ProxyPortBox" Text="8080" Margin="0,2,0,8" Padding="4"/>
-
-                            <TextBlock Text="Логин прокси (если требуется):" Foreground="#CCCCCC" FontSize="12"/>
-                            <TextBox x:Name="ProxyUserBox" Margin="0,2,0,8" Padding="4"/>
-
-                            <TextBlock Text="Пароль прокси:" Foreground="#CCCCCC" FontSize="12"/>
-                            <PasswordBox x:Name="ProxyPassBox" Margin="0,2,0,14" Padding="4"/>
-
-                            <TextBlock Text="Своя ссылка M3U (пусто = авто):" Foreground="#CCCCCC" FontSize="12"/>
-                            <TextBox x:Name="M3uUrlBox" Margin="0,2,0,8" Padding="4"/>
-
-                            <TextBlock Text="Своя ссылка XMLTV EPG:" Foreground="#CCCCCC" FontSize="12"/>
-                            <TextBox x:Name="EpgUrlBox" Margin="0,2,0,14" Padding="4"/>
-
-                            <Button Content="Сохранить и применить" Click="SaveSettingsBtn_Click" Background="#1976D2" FontWeight="Bold" Padding="12,8"/>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Border>
+                <local:SettingsView x:Name="SettingsPanel" Visibility="Collapsed" HorizontalAlignment="Right" Width="380"/>
             </Grid>
         </vlc:VideoView>
     </Grid>
