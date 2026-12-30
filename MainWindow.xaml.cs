@@ -15,7 +15,7 @@ public partial class MainWindow : Window
     private LibVLCSharp.Shared.MediaPlayer? _mediaPlayer;
     private AppSettings _settings = new();
     private readonly PlaylistService _playlistService = new();
-    private readonly LocalProxyBridge _proxyBridge = new();
+    private readonly HlsProxyServer _hlsProxy = new();
     private List<TvChannel> _channels = new();
 
     private int _currentIndex = 0;
@@ -39,11 +39,11 @@ public partial class MainWindow : Window
         _settings = AppSettings.Load();
         FillSettingsUi();
 
-        _proxyBridge.OnStatusChanged += status => Dispatcher.Invoke(() =>
+        _hlsProxy.OnStatusChanged += status => Dispatcher.Invoke(() =>
         {
             if (!_settings.ProxyEnabled || string.IsNullOrWhiteSpace(_settings.ProxyHost)) return;
             bool isError = status.Contains("403") || status.Contains("407") ||
-                           status.Contains("Ошибка") || status.Contains("Таймаут") || status.Contains("разорвал");
+                           status.Contains("502") || status.Contains("Ошибка");
             ProxyStatusBadge.Background = new SolidColorBrush(isError ? Color.FromRgb(183, 28, 28) : Color.FromRgb(27, 94, 32));
             ProxyStatusText.Foreground = Brushes.White;
             ProxyStatusText.Text = $"● {_settings.ProxyHost.Trim()}:{_settings.ProxyPort} ({status})";
@@ -94,7 +94,7 @@ public partial class MainWindow : Window
             {
                 try { mp?.Stop(); mp?.Dispose(); vlc?.Dispose(); } catch { }
             });
-            _proxyBridge.Dispose();
+            _hlsProxy.Dispose();
         };
     }
 
@@ -105,7 +105,6 @@ public partial class MainWindow : Window
         var oldVlc = _libVlc;
         _mediaPlayer = null;
         _libVlc = null;
-        _proxyBridge.Stop();
 
         if (oldMp != null || oldVlc != null)
         {
@@ -115,28 +114,14 @@ public partial class MainWindow : Window
             });
         }
 
+        _hlsProxy.Start(_settings);
+        UpdateProxyIndicator();
+
         var vlcOptions = new List<string>
         {
             "--network-caching=1500",
-            "--http-reconnect",
-            "--http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            "--http-reconnect"
         };
-
-        if (_settings.ProxyEnabled && !string.IsNullOrWhiteSpace(_settings.ProxyHost))
-        {
-            _proxyBridge.Start(_settings.ProxyHost, _settings.ProxyPort, _settings.ProxyUser, _settings.ProxyPassword);
-            var localProxyUrl = $"http://127.0.0.1:{_proxyBridge.LocalPort}";
-            Environment.SetEnvironmentVariable("http_proxy", localProxyUrl);
-            Environment.SetEnvironmentVariable("https_proxy", localProxyUrl);
-            vlcOptions.Add($"--http-proxy={localProxyUrl}");
-        }
-        else
-        {
-            Environment.SetEnvironmentVariable("http_proxy", null);
-            Environment.SetEnvironmentVariable("https_proxy", null);
-        }
-
-        UpdateProxyIndicator();
 
         _libVlc = new LibVLC(vlcOptions.ToArray());
         _mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVlc);
@@ -148,11 +133,11 @@ public partial class MainWindow : Window
 
     private void UpdateProxyIndicator()
     {
-        if (_settings.ProxyEnabled && !string.IsNullOrWhiteSpace(_settings.ProxyHost) && _proxyBridge.LocalPort > 0)
+        if (_settings.ProxyEnabled && !string.IsNullOrWhiteSpace(_settings.ProxyHost))
         {
             ProxyStatusBadge.Background = new SolidColorBrush(Color.FromRgb(27, 94, 32));
             ProxyStatusText.Foreground = Brushes.White;
-            ProxyStatusText.Text = $"● Прокси: {_settings.ProxyHost.Trim()}:{_settings.ProxyPort} ({_proxyBridge.LastStatus})";
+            ProxyStatusText.Text = $"● Прокси: {_settings.ProxyHost.Trim()}:{_settings.ProxyPort} (Готов)";
         }
         else
         {
