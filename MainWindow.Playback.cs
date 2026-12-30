@@ -88,6 +88,10 @@ public partial class MainWindow : Window
             try
             {
                 using var media = new Media(vlc, new Uri(url));
+                if (_settings.ProxyEnabled && _proxyBridge.LocalPort > 0)
+                {
+                    media.AddOption($":http-proxy=http://127.0.0.1:{_proxyBridge.LocalPort}");
+                }
                 if (!token.IsCancellationRequested)
                 {
                     mp.Play(media);
