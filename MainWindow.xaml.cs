@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
 
@@ -101,12 +102,30 @@ public partial class MainWindow : Window
             vlcOptions.Add($"--http-proxy=http://127.0.0.1:{_proxyBridge.LocalPort}");
         }
 
+        UpdateProxyIndicator();
+
         _libVlc = new LibVLC(vlcOptions.ToArray());
         _mediaPlayer = new MediaPlayer(_libVlc);
         _mediaPlayer.EncounteredError += (_, _) => Dispatcher.Invoke(HandleStreamError);
         _mediaPlayer.Playing += (_, _) => Dispatcher.Invoke(() => _consecutiveFailures = 0);
 
         VideoPlayerView.MediaPlayer = _mediaPlayer;
+    }
+
+    private void UpdateProxyIndicator()
+    {
+        if (_settings.ProxyEnabled && !string.IsNullOrWhiteSpace(_settings.ProxyHost) && _proxyBridge.LocalPort > 0)
+        {
+            ProxyStatusBadge.Background = new SolidColorBrush(Color.FromRgb(27, 94, 32));
+            ProxyStatusText.Foreground = Brushes.White;
+            ProxyStatusText.Text = $"● Прокси: {_settings.ProxyHost.Trim()}:{_settings.ProxyPort}";
+        }
+        else
+        {
+            ProxyStatusBadge.Background = new SolidColorBrush(Color.FromRgb(38, 50, 56));
+            ProxyStatusText.Foreground = new SolidColorBrush(Color.FromRgb(176, 190, 197));
+            ProxyStatusText.Text = "○ Прямое";
+        }
     }
 
     private async Task LoadPlaylistAsync()
