@@ -74,7 +74,9 @@ public partial class MainWindow : Window
         var vlcOptions = new List<string>
         {
             "--network-caching=1500",
-            "--http-reconnect"
+            "--http-reconnect",
+            "--http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "--http-referrer=https://wink.ru"
         };
 
         var proxyUri = _settings.BuildVlcProxyUri();
@@ -141,6 +143,9 @@ public partial class MainWindow : Window
         _currentBackupAttempt = 0;
         var channel = _channels[index];
 
+        var totalSources = channel.AllStreamUrls().Count;
+        SourceBtn.Content = totalSources > 1 ? $"Источник 1/{totalSources}" : "Источник 1/1";
+
         _settings.LastChannelId = channel.Id;
         _settings.Save();
 
@@ -171,6 +176,7 @@ public partial class MainWindow : Window
 
         if (_currentBackupAttempt < urls.Count)
         {
+            SourceBtn.Content = $"Источник {_currentBackupAttempt + 1}/{urls.Count}";
             ShowBanner($"«{channel.Title}»: резервный поток ({_currentBackupAttempt + 1}/{urls.Count})...");
             StartStreamUrl(urls[_currentBackupAttempt]);
             return;
