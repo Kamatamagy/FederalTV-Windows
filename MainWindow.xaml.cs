@@ -11,7 +11,7 @@ namespace FederalTV;
 public partial class MainWindow : Window
 {
     private LibVLC? _libVlc;
-    private MediaPlayer? _mediaPlayer;
+    private LibVLCSharp.Shared.MediaPlayer? _mediaPlayer;
     private AppSettings _settings = new();
     private readonly PlaylistService _playlistService = new();
     private readonly LocalProxyBridge _proxyBridge = new();
@@ -105,7 +105,7 @@ public partial class MainWindow : Window
         UpdateProxyIndicator();
 
         _libVlc = new LibVLC(vlcOptions.ToArray());
-        _mediaPlayer = new MediaPlayer(_libVlc);
+        _mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVlc);
         _mediaPlayer.EncounteredError += (_, _) => Dispatcher.Invoke(HandleStreamError);
         _mediaPlayer.Playing += (_, _) => Dispatcher.Invoke(() => _consecutiveFailures = 0);
 
