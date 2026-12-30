@@ -6,6 +6,16 @@
         Background="Black" WindowStartupLocation="CenterScreen"
         KeyDown="Window_KeyDown" PreviewMouseWheel="Window_PreviewMouseWheel">
 
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#263238"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+
     <Grid>
         <vlc:VideoView x:Name="VideoPlayerView" MouseLeftButtonDown="VideoPlayerView_MouseLeftButtonDown">
             <Grid Background="Transparent">
