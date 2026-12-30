@@ -45,6 +45,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="Каналы" Click="ChannelsBtn_Click" Margin="0,0,6,0"/>
                             <Button Content="EPG" Click="EpgBtn_Click" Margin="0,0,6,0"/>
+                            <Button x:Name="SourceBtn" Content="Источник" Click="SourceBtn_Click" Margin="0,0,6,0"/>
                             <Button x:Name="TopmostBtn" Content="Поверх окон" Click="TopmostBtn_Click" Margin="0,0,6,0"/>
                             <Button Content="Настройки" Click="SettingsBtn_Click"/>
                         </StackPanel>
