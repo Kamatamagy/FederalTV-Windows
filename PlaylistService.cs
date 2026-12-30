@@ -47,8 +47,8 @@ public class PlaylistService
         var m3uText = await client.GetStringAsync(url);
 
         var parsed = ParseM3u(m3uText);
-        var filtered = FilterByRegion(parsed, settings.SelectedRegionId);
-        var sorted = SortByFederalOrder(filtered, settings.SelectedRegionId);
+        var filtered = ChannelSorter.FilterByRegion(parsed, settings.SelectedRegionId);
+        var sorted = ChannelSorter.DeduplicateAndSort(filtered, settings.SelectedRegionId);
 
         for (int i = 0; i < sorted.Count; i++)
         {
@@ -74,12 +74,22 @@ public class PlaylistService
             await using (xmlStream)
             {
                 var (byId, byNormName) = XmltvService.Parse(xmlStream);
+                var byCanonical = new Dictionary<string, List<EpgProgram>>();
+                foreach (var (normName, progs) in byNormName)
+                {
+                    var canon = ChannelSorter.CanonicalKey(normName);
+                    if (!string.IsNullOrEmpty(canon) && !byCanonical.ContainsKey(canon))
+                        byCanonical[canon] = progs;
+                }
+
                 foreach (var ch in channels)
                 {
                     if (!string.IsNullOrEmpty(ch.TvgId) && byId.TryGetValue(ch.TvgId, out var listById))
                         ch.Epg = listById.OrderBy(p => p.Start).ToList();
                     else if (byNormName.TryGetValue(XmltvService.NormalizeTitle(ch.Title), out var listByName))
                         ch.Epg = listByName.OrderBy(p => p.Start).ToList();
+                    else if (byCanonical.TryGetValue(ChannelSorter.CanonicalKey(ch.Title), out var listByCanon))
+                        ch.Epg = listByCanon.OrderBy(p => p.Start).ToList();
                 }
             }
         }
@@ -136,109 +146,5 @@ public class PlaylistService
     {
         var m = Regex.Match(line, $@"{attr}=""([^""]*)""", RegexOptions.IgnoreCase);
         return m.Success && !string.IsNullOrWhiteSpace(m.Groups[1].Value) ? m.Groups[1].Value : null;
-    }
-
-    private static List<TvChannel> FilterByRegion(List<TvChannel> channels, string regionId)
-    {
-        var region = RegionsData.All.FirstOrDefault(r => r.Id == regionId);
-        if (region == null || region.Id == "all") return channels;
-
-        var otherKeywords = RegionsData.All.Where(r => r.Id != "all" && r.Id != region.Id)
-                                           .SelectMany(r => r.Keywords).ToArray();
-        var offsetRegex = new Regex(@"([+-]\d{1,2})");
-
-        return channels.Where(ch =>
-        {
-            var hay = $"{ch.Title} {ch.Group} {ch.TvgId}".ToLowerInvariant();
-            if (region.Keywords.Any(k => hay.Contains(k))) return true;
-            if (otherKeywords.Any(k => hay.Contains(k))) return false;
-
-            var offsets = offsetRegex.Matches(hay).Select(m => m.Value).ToList();
-            if (offsets.Count > 0) return offsets.Any(o => region.AllowedOffsets.Contains(o));
-            return true;
-        }).ToList();
-    }
-
-    private static List<TvChannel> SortByFederalOrder(List<TvChannel> channels, string regionId)
-    {
-        var region = RegionsData.All.FirstOrDefault(r => r.Id == regionId);
-        var grouped = new Dictionary<string, List<TvChannel>>();
-
-        foreach (var ch in channels)
-        {
-            var key = CanonicalKey(ch.Title);
-            if (string.IsNullOrEmpty(key)) continue;
-            if (!grouped.TryGetValue(key, out var list))
-            {
-                list = new List<TvChannel>();
-                grouped[key] = list;
-            }
-            list.Add(ch);
-        }
-
-        var unique = grouped.Values.Select(variants =>
-        {
-            var sorted = variants.OrderByDescending(v => IsHd(v.Title)).ToList();
-            var primary = sorted[0];
-            primary.BackupUrls = sorted.Skip(1).Select(v => v.StreamUrl).Where(u => u != primary.StreamUrl).Distinct().ToList();
-            primary.LogoUrl ??= sorted.Select(v => v.LogoUrl).FirstOrDefault(l => !string.IsNullOrEmpty(l));
-            primary.TvgId ??= sorted.Select(v => v.TvgId).FirstOrDefault(t => !string.IsNullOrEmpty(t));
-            return primary;
-        }).ToList();
-
-        return unique.OrderBy(ch => FederalRank(ch, region)).ToList();
-    }
-
-    private static bool IsHd(string title) => Regex.IsMatch(title, @"\b(hd|fhd|uhd|4k)\b", RegexOptions.IgnoreCase);
-
-    private static string CanonicalKey(string raw)
-    {
-        var norm = Regex.Replace(raw.ToLowerInvariant(), @"\b(hd|fhd|uhd|4k|sd|hq|lq|резерв|backup|alt|orig|оригинал|\+0|\+3)\b", "");
-        norm = Regex.Replace(norm, @"[^a-zа-я0-9]", "");
-        return norm switch
-        {
-            "первый" or "первыйканал" or "1канал" => "первыйканал",
-            "россия1" => "россия1",
-            "матч" or "матчтв" => "матчтв",
-            "пятый" or "пятыйканал" or "5канал" => "пятыйканал",
-            "россияк" or "россиякультура" or "культура" => "россияк",
-            "россия24" => "россия24",
-            "твц" or "твцентр" => "твцентр",
-            "рен" or "рентв" => "рентв",
-            "тв3" => "тв3",
-            "муз" or "музтв" => "музтв",
-            _ => norm
-        };
-    }
-
-    private static int FederalRank(TvChannel ch, TvRegion? region)
-    {
-        var key = CanonicalKey(ch.Title);
-        var lower = ch.Title.ToLowerInvariant();
-        return key switch
-        {
-            "первыйканал" => 1,
-            "россия1" => 2,
-            "матчтв" => 3,
-            "нтв" => 4,
-            "пятыйканал" => 5,
-            "россияк" => 6,
-            "россия24" => 7,
-            "карусель" => 8,
-            "отр" or "общественноетелевидениероссии" => 9,
-            "твцентр" => 10,
-            "рентв" => 11,
-            "спас" => 12,
-            "стс" => 13,
-            "домашний" => 14,
-            "тв3" => 15,
-            "пятница" => 16,
-            "звезда" => 17,
-            "мир" => 18,
-            "тнт" => 19,
-            "музтв" => 20,
-            _ when region != null && region.Id != "all" && region.Keywords.Any(k => lower.Contains(k)) => 21,
-            _ => 100
-        };
     }
 }
